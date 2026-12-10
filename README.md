@@ -227,7 +227,7 @@ check on tagpoc_dev: passed
 ### 3. First release
 
 The release deploys to tst and runs the tagging job. The tst table does not exist yet, so every
-column is pending:
+column is pending. The task runs `apply` and then `check`, and both print the pending columns:
 
 ```
 pending (not in tagpoc_tst yet): hr.employee.birth_date
@@ -236,6 +236,11 @@ pending (not in tagpoc_tst yet): hr.employee.employee_id
 pending (not in tagpoc_tst yet): hr.employee.full_name
 pending (not in tagpoc_tst yet): hr.employee.salary
 apply on tagpoc_tst: 0 ALTER statements
+pending (not in tagpoc_tst yet): hr.employee.birth_date
+pending (not in tagpoc_tst yet): hr.employee.department
+pending (not in tagpoc_tst yet): hr.employee.employee_id
+pending (not in tagpoc_tst yet): hr.employee.full_name
+pending (not in tagpoc_tst yet): hr.employee.salary
 check on tagpoc_tst: passed
 ```
 
@@ -296,6 +301,7 @@ creates the column and sets its tag:
 ```
 pending (not in tagpoc_tst yet): hr.employee.email
 apply on tagpoc_tst: 0 ALTER statements
+pending (not in tagpoc_tst yet): hr.employee.email
 check on tagpoc_tst: passed
 
 (pipeline job in tst)
