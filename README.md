@@ -46,6 +46,53 @@ Only the tagging task writes tags in tst, and it runs inside Databricks. The Git
 only read tags, so their identity needs no `APPLY TAG` privilege. The review of the pull request
 is the approval step of a data steward. The prototype does not enforce the review.
 
+## Why the tagging is a script and not generated SQL
+
+An alternative design is that the export also writes a SQL file with the `ALTER` statements,
+and that the job only runs this file. The prototype does not do this, for the reasons below.
+The first two come from the Databricks documentation and were not tested here.
+
+- **The pipeline cannot run the statements.** A pipeline source file accepts table and view
+  definitions. `ALTER MATERIALIZED VIEW` and `ALTER STREAMING TABLE` "must be run from Databricks
+  SQL, not from within a pipeline"
+  ([pipeline SQL reference](https://docs.databricks.com/aws/en/ldp/developer/sql-ref)). The SQL
+  file would therefore be a separate SQL task of the job.
+- **A SQL task needs a SQL warehouse.** "The SQL task requires Databricks SQL and a serverless or
+  pro SQL warehouse" ([SQL task for jobs](https://docs.databricks.com/aws/en/jobs/sql)). Every
+  release and every pipeline run would then start the warehouse. The Python task runs its SQL on
+  the serverless compute of the job, so no warehouse starts.
+- **A column that does not exist yet would stop the file.** At the release, a new column is not
+  in tst yet (steps 3 and 5). `ALTER ... ALTER COLUMN ... SET TAGS` fails for a missing column,
+  and plain SQL cannot ask first whether the column exists. The script reads the columns of the
+  catalog, prints such a column as pending and continues.
+- **A removed tag would need a migration.** The tag file describes the wanted state, so it has
+  no line for a removed column. The export would have to write an `UNSET TAGS` statement from
+  the difference to the previous file. This SQL would have to run exactly once and in order in
+  every catalog, and a catalog that missed one run would stay wrong. The script compares the
+  file with the tags of the catalog at every run, so it also repairs a tag that was changed by
+  hand (step 7).
+- **Every run would run every statement.** A prepared file cannot know which tags are already
+  set, so it runs one `SET TAGS` statement per column at every run. The script runs no `ALTER`
+  statement when nothing changed (step 4).
+- **The check is still needed.** The comparison of the catalog with the tag file has to run
+  somewhere. It can be written in SQL, but it would then be a second generated program.
+
+Databricks SQL scripting (`IF`, loops, error handlers) could solve the points about the missing
+column, the removed tag and the repeated statements. The generated file would then be a program
+as complex as the script, and it would be harder to review and to test locally.
+
+### Where a SQL warehouse is used
+
+| Where the script runs | What runs the SQL | SQL warehouse |
+|---|---|---|
+| Tagging task of the pipeline job and of the tagging job (`apply`, `check`) | Serverless compute of the job | Not used |
+| GitHub workflows `export-tags.yml` and `check-tags.yml` (`export`, `check`) | Statement Execution API | Used, `DATABRICKS_WAREHOUSE_ID`. A stopped warehouse starts. |
+| `release.yml` | Only deploys the bundle and starts the tagging job | Not used |
+| A person, locally | Statement Execution API | Used, `DATABRICKS_WAREHOUSE_ID` |
+
+The export and the check on dev therefore start the warehouse at every export and at every
+pull request. Tagging in tst never needs it.
+
 ## What is in this project
 
 | Path | What it is |
