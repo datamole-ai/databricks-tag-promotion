@@ -49,8 +49,11 @@ def run_sql(statement):
 
     api = WorkspaceClient().statement_execution
     response = api.execute_statement(
-        statement=statement, warehouse_id=os.environ["DATABRICKS_WAREHOUSE_ID"], wait_timeout="30s"
+        statement=statement, 
+        warehouse_id=os.environ["DATABRICKS_WAREHOUSE_ID"], 
+        wait_timeout="30s"
     )
+    
     # A stopped warehouse needs more than 30 seconds to start, so wait until the statement ends.
     while response.status.state in (StatementState.PENDING, StatementState.RUNNING):
         time.sleep(2)
