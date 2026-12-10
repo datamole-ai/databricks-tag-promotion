@@ -20,16 +20,15 @@ describes the prototype itself.
 
 ## Limits of the test
 
-The test had two limits:
+The test had three limits:
 
-- **The GitHub workflows did not run.** The repository was not published, so no pull request and
-  no workflow run exists. Each workflow step was replaced by the same command, run locally:
+- **The GitHub workflows did not run.** At the time of the test the repository was not published,
+  so no pull request and no workflow run existed. Each workflow step was replaced by the same command, run locally:
   the export and the check by `python tags.py ...`, the merge by a git commit, and the release
   by `databricks bundle deploy -t tst` and `databricks bundle run -t tst tagging_job`.
   The label `weakens-protection` and the pull request description were therefore not tested.
 - **One identity did everything.** A workspace user who owns both catalogs deployed the bundle,
   ran the jobs and set the tags. The two service principals and their privileges were not tested.
-
 - **The script changed after the scenario.** The nine steps ran with the first version of
   `tags.py`. Later changes added the option `--allow-untagged` and made the script shorter. After
   these changes, only parts were tested again: `export`, `check` and `apply` on both catalogs
