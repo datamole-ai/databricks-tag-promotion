@@ -19,7 +19,6 @@ pipeline run, which drops it. After a pipeline run the check is strict.
 import argparse
 import os
 import sys
-import time
 from pathlib import Path
 
 # The governed tag that this script moves, and its values from the weakest to the strictest.
@@ -31,6 +30,9 @@ STRICTNESS = ["non_pii", "non_sensitive_pii", "sensitive_pii"]
 def run_sql(statement):
     """Runs one SQL statement and returns its rows as lists of values.
 
+    Happy path only: outside a job, a statement that fails or does not finish in 50 seconds has
+    no result, so the last line stops the script with an AttributeError.
+
     This is the only function that knows where the SQL runs:
     - Inside a Databricks job, it uses the Spark session of the task. No SQL warehouse starts.
     - Anywhere else (a GitHub workflow or a laptop), it sends the statement to the SQL warehouse
@@ -40,29 +42,18 @@ def run_sql(statement):
     if "DATABRICKS_RUNTIME_VERSION" in os.environ:  # Databricks sets this variable on its compute
         # Imported here, because pyspark exists only on Databricks compute.
         from pyspark.sql import SparkSession
-
         return [list(row) for row in SparkSession.builder.getOrCreate().sql(statement).collect()]
 
     # Imported here, because the SDK is not needed inside a job.
     from databricks.sdk import WorkspaceClient
-    from databricks.sdk.service.sql import StatementState
 
-    api = WorkspaceClient().statement_execution
-    response = api.execute_statement(
-        statement=statement, 
-        warehouse_id=os.environ["DATABRICKS_WAREHOUSE_ID"], 
-        wait_timeout="30s"
+    response = WorkspaceClient().statement_execution.execute_statement(
+        statement=statement,
+        warehouse_id=os.environ["DATABRICKS_WAREHOUSE_ID"],
+        wait_timeout="50s",  # the longest wait that the API allows; a stopped warehouse starts first
     )
     
-    # A stopped warehouse needs more than 30 seconds to start, so wait until the statement ends.
-    while response.status.state in (StatementState.PENDING, StatementState.RUNNING):
-        time.sleep(2)
-        response = api.get_statement(response.statement_id)
-    if response.status.state != StatementState.SUCCEEDED:
-        raise RuntimeError(f"{statement}\n{response.status.error.message}")
-    if response.result is None:  # an ALTER statement has no result
-        return []
-    return response.result.data_array or []  # an empty result has no data_array
+    return response.result.data_array or []  # a result without rows has no data_array
 
 
 def catalog_tags(catalog):
@@ -96,16 +87,11 @@ def catalog_columns(catalog):
 def file_tags(path):
     """Returns the wanted tags from the tag file, as {"schema.table.column": tag value}.
 
-    Every line of the file is "schema.table.column: value". Empty lines and comment lines are
-    skipped. A missing file gives an empty result, which is the state before the first export.
+    Every line of the file is "schema.table.column: value", or a comment that starts with "#".
+    Happy path only: the file must exist and must have no other kind of line.
     """
-    tags = {}
-    if path.exists():
-        for line in path.read_text().splitlines():
-            if line.strip() and not line.lstrip().startswith("#"):
-                column, value = line.split(":")
-                tags[column.strip()] = value.strip()
-    return tags
+    lines = path.read_text().splitlines()
+    return dict(line.split(": ") for line in lines if not line.startswith("#"))
 
 
 def export(catalog, path):
