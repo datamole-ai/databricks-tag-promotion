@@ -1,0 +1,71 @@
+# The bundle: one pipeline and two jobs. `databricks bundle deploy -t <target>` creates or
+# updates them, and it uploads tags.py and the tag file next to the jobs.
+
+bundle:
+  name: tag_propagation_poc
+
+variables:
+  catalog:
+    description: Catalog of the target. It must already exist (sql/setup.sql).
+  tag_commands:
+    description: Commands of tags.py that the tagging task runs, separated by a comma.
+    default: apply,check
+
+resources:
+  pipelines:
+    employee:
+      name: tagpoc_employee_${bundle.target}
+      serverless: true
+      catalog: ${var.catalog}
+      schema: hr
+      libraries:
+        - file:
+            path: pipeline/employee.sql
+
+  jobs:
+    # The pipeline job: the tagging task runs after every pipeline run, so a column that
+    # the run created gets its tag.
+    pipeline_job:
+      name: tagpoc_pipeline_${bundle.target}
+      environments: &environments
+        - environment_key: default
+          spec:
+            environment_version: "4"
+      tasks:
+        - task_key: run_pipeline
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.employee.id}
+        - task_key: tag_columns
+          depends_on:
+            - task_key: run_pipeline
+          environment_key: default # serverless compute, no SQL warehouse starts
+          spark_python_task: &tagging
+            python_file: tags.py
+            parameters:
+              - ${var.tag_commands}
+              - --catalog
+              - ${var.catalog}
+              - --file
+              - ${workspace.file_path}/tags/column_tags.yml
+
+    # The tagging job: the same tagging task alone. The release starts it, so a changed
+    # classification reaches the catalog without a pipeline run.
+    tagging_job:
+      name: tagpoc_tagging_${bundle.target}
+      environments: *environments
+      tasks:
+        - task_key: tag_columns
+          environment_key: default
+          spark_python_task: *tagging
+
+# The targets differ only in the catalog. In dev a person sets the tags by hand, so the
+# tagging task only checks them.
+targets:
+  dev:
+    default: true
+    variables:
+      catalog: tagpoc_dev
+      tag_commands: check
+  tst:
+    variables:
+      catalog: tagpoc_tst

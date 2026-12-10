@@ -1,0 +1,54 @@
+# Export: write the dev tags to the tag file and put the change into a pull request.
+# Started on main, it opens a pull request from the branch tag-export.
+# Started on another branch, it commits to that branch, so the tags join its pull request.
+name: export-tags
+
+on: workflow_dispatch
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    env:
+      DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+      DATABRICKS_CLIENT_ID: ${{ secrets.DATABRICKS_CLIENT_ID }}
+      DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
+      DATABRICKS_WAREHOUSE_ID: ${{ secrets.DATABRICKS_WAREHOUSE_ID }}
+      # A pull request that the default token opens does not start check-tags.yml.
+      # Set the secret PR_TOKEN (a personal access token or an app token) to start it.
+      GH_TOKEN: ${{ secrets.PR_TOKEN || github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.PR_TOKEN || github.token }}
+      - run: pip install databricks-sdk
+      - name: Export the dev tags
+        run: python tags.py export --catalog tagpoc_dev | tee summary.txt
+      - name: Commit and open or update the pull request
+        run: |
+          if git diff --quiet -- tags/column_tags.yml; then
+            echo "The tag file did not change."
+            exit 0
+          fi
+          branch="$GITHUB_REF_NAME"
+          if [ "$branch" = "main" ]; then
+            branch=tag-export
+            git switch -C "$branch"
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git commit -m "Export column tags from tagpoc_dev" -- tags/column_tags.yml
+          git push --force origin "$branch"
+          { echo '```'; cat summary.txt; echo '```'; } > body.md
+          if gh pr view "$branch" --json state --jq .state | grep -q OPEN; then
+            gh pr comment "$branch" --body-file body.md
+          else
+            gh pr create --head "$branch" --base main --title "Column tags from tagpoc_dev" --body-file body.md
+          fi
+          if grep -qE '^(weaker|removed): [1-9]' summary.txt; then
+            gh label create weakens-protection --color B60205 --force
+            gh pr edit "$branch" --add-label weakens-protection
+          fi

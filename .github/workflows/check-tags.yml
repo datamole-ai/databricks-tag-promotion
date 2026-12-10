@@ -1,0 +1,17 @@
+# Pull request check: every dev column has a tag, and the tag file equals the dev tags.
+name: check-tags
+
+on: pull_request
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+      DATABRICKS_CLIENT_ID: ${{ secrets.DATABRICKS_CLIENT_ID }}
+      DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
+      DATABRICKS_WAREHOUSE_ID: ${{ secrets.DATABRICKS_WAREHOUSE_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install databricks-sdk
+      - run: python tags.py check --catalog tagpoc_dev
