@@ -152,24 +152,6 @@ pull request. Tagging in tst never needs it.
 | `.github/workflows/check-tags.yml` | Pull request: runs `check` on the dev catalog |
 | `.github/workflows/release.yml` | Push to `main`: deploys to tst and starts the tagging job |
 
-### The script covers only the happy path
-
-`tags.py` is written to be read, so it has no error handling. It works when everything is in
-order, and it stops with a plain Python error otherwise. These are the known limits:
-
-- **A failed SQL statement outside a job.** The script stops with an `AttributeError` and does
-  not print the message of Databricks. Inside a job, Spark raises the error of Databricks, and
-  the task fails with it.
-- **A slow start of the SQL warehouse.** The script waits 50 seconds for a statement, which is
-  the longest wait of the API. When a stopped warehouse needs longer, the script stops in the
-  same way. Run it again.
-- **The tag file.** It must exist, and it may contain only comment lines and lines of the form
-  `schema.table.column: value`. An empty file is valid.
-- **Large catalogs.** Outside a job, the script reads only the first part of a query result.
-  This is enough for the few columns of the prototype.
-- **Names.** The script puts the names of catalogs, tables and columns into SQL as they are,
-  without quoting. A name with a special character does not work.
-
 ## Deploy and run
 
 The workspace needs Unity Catalog, serverless pipelines, serverless jobs and a SQL warehouse.

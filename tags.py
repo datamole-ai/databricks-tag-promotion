@@ -15,6 +15,9 @@ pipeline run, which drops it. After a pipeline run the check is strict.
 # load the three inputs. compare finds the differences between them. export, apply and check are
 # the commands. A column is always named "schema.table.column", without the catalog, so that the
 # same name is valid in every catalog.
+#
+# The script covers only the happy path. It does not handle error cases, such as a failed SQL
+# statement or a broken tag file, and it then stops with a plain Python error.
 
 import argparse
 import os
