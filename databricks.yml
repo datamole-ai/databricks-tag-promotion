@@ -1,8 +1,9 @@
-# The bundle: one pipeline and two jobs. `databricks bundle deploy -t <target>` creates or
-# updates them, and it uploads tags.py and the tag file next to the jobs.
+# The bundle: one pipeline and its job in every target, and the tagging job in tst.
+# `databricks bundle deploy -t <target>` creates or updates them, and it uploads tags.py and
+# the tag file next to the jobs.
 
 bundle:
-  name: tag_propagation_poc
+  name: tag_promotion_poc
 
 variables:
   catalog:
@@ -48,27 +49,8 @@ resources:
               - --file
               - ${workspace.file_path}/tags/column_tags.yml
 
-    # The tagging job: the same tagging task alone. The release starts it, so a changed
-    # classification reaches the catalog without a pipeline run. Its check allows a column
-    # without a tag and without an entry in the tag file, because the next pipeline run drops it.
-    tagging_job:
-      name: tagpoc_tagging_${bundle.target}
-      environments: *environments
-      tasks:
-        - task_key: tag_columns
-          environment_key: default
-          spark_python_task:
-            python_file: tags.py
-            parameters:
-              - ${var.tag_commands}
-              - --catalog
-              - ${var.catalog}
-              - --file
-              - ${workspace.file_path}/tags/column_tags.yml
-              - --allow-untagged
-
-# The targets differ only in the catalog. In dev a person sets the tags by hand, so the
-# tagging task only checks them.
+# In dev a person sets the tags by hand, so the tagging task only checks them.
+# In tst the tagging task sets the tags, and tst also has the tagging job.
 targets:
   dev:
     default: true
@@ -78,3 +60,23 @@ targets:
   tst:
     variables:
       catalog: tagpoc_tst
+    resources:
+      jobs:
+        # The tagging job: the same tagging task alone. The release starts it, so a changed
+        # classification reaches tst without a pipeline run. Its check allows a column without
+        # a tag and without an entry in the tag file, because the next pipeline run drops it.
+        tagging_job:
+          name: tagpoc_tagging_${bundle.target}
+          environments: *environments
+          tasks:
+            - task_key: tag_columns
+              environment_key: default
+              spark_python_task:
+                python_file: tags.py
+                parameters:
+                  - ${var.tag_commands}
+                  - --catalog
+                  - ${var.catalog}
+                  - --file
+                  - ${workspace.file_path}/tags/column_tags.yml
+                  - --allow-untagged

@@ -1,8 +1,6 @@
-# Test report: tag propagation prototype
+# Test report: tag promotion prototype
 
-This report describes one run of the demonstration scenario of the prototype: the parameters,
-the result of every step with its output, the measured times and the findings. [README.md](README.md)
-describes the prototype itself.
+This report describes one run of the demonstration scenario of the prototype: the parameters, the result of every step with its output, the measured times and the findings. [README.md](README.md) describes the prototype itself.
 
 ## Parameters
 
@@ -22,18 +20,9 @@ describes the prototype itself.
 
 The test had three limits:
 
-- **The GitHub workflows did not run.** At the time of the test the repository was not published,
-  so no pull request and no workflow run existed. Each workflow step was replaced by the same command, run locally:
-  the export and the check by `python tags.py ...`, the merge by a git commit, and the release
-  by `databricks bundle deploy -t tst` and `databricks bundle run -t tst tagging_job`.
-  The label `weakens-protection` and the pull request description were therefore not tested.
-- **One identity did everything.** A workspace user who owns both catalogs deployed the bundle,
-  ran the jobs and set the tags. The two service principals and their privileges were not tested.
-- **The script changed after the scenario.** The nine steps ran with the first version of
-  `tags.py`. Later changes added the option `--allow-untagged` and made the script shorter. After
-  these changes, only parts were tested again: `export`, `check` and `apply` on both catalogs
-  with a wrong tag, a missing tag, a pending column and a tag without an entry, and one run of
-  the tagging job in tst. The nine steps were not run again as a whole.
+- **The GitHub workflows did not run.** At the time of the test the repository was not published, so no pull request and no workflow run existed. Each workflow step was replaced by the same command, run locally: the export and the check by `python tags.py ...`, the merge by a git commit, and the release by `databricks bundle deploy -t tst` and `databricks bundle run -t tst tagging_job`. The label `weakens-protection` and the pull request description were therefore not tested.
+- **One identity did everything.** A workspace user who owns both catalogs deployed the bundle, ran the jobs and set the tags. The two service principals and their privileges were not tested.
+- **The script changed after the scenario.** The nine steps ran with the first version of `tags.py`. Later changes added the option `--allow-untagged` and made the script shorter. After these changes, only parts were tested again: `export`, `check` and `apply` on both catalogs with a wrong tag, a missing tag, a pending column and a tag without an entry, and one run of the tagging job in tst. The nine steps were not run again as a whole. The tagging job also exists only in tst now, and the bundle has a new name.
 
 ## Results
 
@@ -51,13 +40,11 @@ The test had three limits:
 
 ## Steps and outputs
 
-"Run the pipeline job" means `databricks bundle run -t <target> pipeline_job`. The output of
-the tagging task is in the run output of the job, not in the output of the CLI.
+"The pipeline job ran" means `databricks bundle run -t <target> pipeline_job`. The outputs below are from the run output of the tagging task in the workspace, or from the local command.
 
 ### 1. Setup
 
-Run `sql/setup.sql`, deploy to dev and run the pipeline job in dev. The check in the job fails,
-because the dev columns have no tags:
+`sql/setup.sql` ran once, the bundle was deployed to dev, and the pipeline job ran in dev. The check in the job failed, because the dev columns had no tags:
 
 ```
 no tag: hr.employee.birth_date
@@ -68,7 +55,7 @@ no tag: hr.employee.salary
 check on tagpoc_dev: FAILED, 5 columns
 ```
 
-Then set a tag on every dev column by hand. This is the step of the data steward:
+Then a tag was set on every dev column by hand, with statements like this one. This is the step of the data steward:
 
 ```sql
 ALTER MATERIALIZED VIEW tagpoc_dev.hr.employee ALTER COLUMN salary
@@ -77,8 +64,7 @@ ALTER MATERIALIZED VIEW tagpoc_dev.hr.employee ALTER COLUMN salary
 
 ### 2. First export
 
-`python tags.py export --catalog tagpoc_dev` writes the tag file and prints the summary. The
-check on dev passes afterwards.
+`python tags.py export --catalog tagpoc_dev` wrote the tag file and printed the summary. The check on dev passed afterwards.
 
 ```
 new: 5
@@ -95,8 +81,7 @@ check on tagpoc_dev: passed
 
 ### 3. First release
 
-The release deploys to tst and runs the tagging job. The tst table does not exist yet, so every
-column is pending. The task runs `apply` and then `check`, and both print the pending columns:
+The release deployed to tst and ran the tagging job. The tst table did not exist yet, so every column was pending. The task runs `apply` and then `check`, and both print the pending columns:
 
 ```
 pending (not in tagpoc_tst yet): hr.employee.birth_date
@@ -113,7 +98,7 @@ pending (not in tagpoc_tst yet): hr.employee.salary
 check on tagpoc_tst: passed
 ```
 
-Run the pipeline job in tst. Its tagging task sets the tags:
+Then the pipeline job ran in tst. Its tagging task set the tags:
 
 ```
 ALTER MATERIALIZED VIEW tagpoc_tst.hr.employee ALTER COLUMN birth_date SET TAGS ('pii_classification' = 'non_sensitive_pii')
@@ -127,8 +112,7 @@ check on tagpoc_tst: passed
 
 ### 4. Changed classification, no code change
 
-In dev, `department` was changed to `non_sensitive_pii` and `salary` to `non_sensitive_pii`.
-The export shows each change in the right group:
+Two tags were changed in dev by hand: `department` from `non_pii` to the stricter `non_sensitive_pii`, and `salary` from `sensitive_pii` to the weaker `non_sensitive_pii`. The export showed each change in the right group:
 
 ```
 new: 0
@@ -139,8 +123,7 @@ weaker: 1
 removed: 0
 ```
 
-The release sets the new tags in tst without a pipeline run. A second run of the tagging job
-without a change of the tag file runs no `ALTER` statement:
+The release set the new tags in tst without a pipeline run. A second run of the tagging job without a change of the tag file ran no `ALTER` statement:
 
 ```
 ALTER MATERIALIZED VIEW tagpoc_tst.hr.employee ALTER COLUMN department SET TAGS ('pii_classification' = 'non_sensitive_pii')
@@ -155,17 +138,14 @@ check on tagpoc_tst: passed
 
 ### 5. New column
 
-The column `email` was added to the pipeline definition. After the pipeline job in dev, the
-check names the column (`no tag: hr.employee.email`), and the tags of the other columns are
-still there. After the tag was set in dev, the export shows:
+The column `email` was added to the pipeline definition. After the pipeline job in dev, the check named the column (`no tag: hr.employee.email`), and the tags of the other columns were still there. After the tag was set in dev, the export showed:
 
 ```
 new: 1
   hr.employee.email: non_sensitive_pii
 ```
 
-The tagging job of the release reports the column as pending, and the pipeline job in tst then
-creates the column and sets its tag:
+The tagging job of the release reported the column as pending, and the pipeline job in tst then created the column and set its tag:
 
 ```
 pending (not in tagpoc_tst yet): hr.employee.email
@@ -181,8 +161,7 @@ check on tagpoc_tst: passed
 
 ### 6. Schema change without a tag
 
-A column `phone` was added to the pipeline definition and the pipeline job ran in dev. No tag
-was set. The check, which is the check of the pull request, fails and names the column:
+A column `phone` was added to the pipeline definition and the pipeline job ran in dev. No tag was set. The check, which is the check of the pull request, failed and named the column:
 
 ```
 no tag: hr.employee.phone
@@ -193,8 +172,7 @@ The change was then reverted. The next pipeline run dropped the column, which ha
 
 ### 7. Tag changed by hand
 
-The tag of `birth_date` in tst was changed by hand to `non_pii`. The check fails and names the
-column, and the next run of the tagging job restores the tag of the file:
+The tag of `birth_date` in tst was changed by hand to `non_pii`. The check failed and named the column, and the next run of the tagging job restored the tag of the file:
 
 ```
 differs: hr.employee.birth_date: tagpoc_tst has non_pii, the file has non_sensitive_pii
@@ -208,9 +186,7 @@ check on tagpoc_tst: passed
 
 ### 8. Full refresh
 
-`databricks bundle run -t tst employee --full-refresh-all` ran the pipeline alone, without the
-tagging task. All tags remained: the check passed directly after the refresh, and the tagging
-job ran no `ALTER` statement.
+`databricks bundle run -t tst employee --full-refresh-all` ran the pipeline alone, without the tagging task. All tags remained: the check passed directly after the refresh, and the tagging job ran no `ALTER` statement.
 
 ```
 apply on tagpoc_tst: 0 ALTER statements
@@ -221,7 +197,7 @@ check on tagpoc_tst: passed
 
 The column `email` was removed from the pipeline definition.
 
-When the tag is still on the column, the pipeline update fails, and the column and its tag stay:
+First the pipeline ran in dev while the tag was still on the column. The pipeline update failed, and the column and its tag stayed:
 
 ```
 [ErrorClass=INVALID_PARAMETER_VALUE.CANNOT_DROP_TAGGED_COLUMN] Column cannot be dropped because
@@ -229,15 +205,14 @@ it has one or more governed tags assigned. Please remove the tag(s) before dropp
 Error: Update c75fcb is FAILED since flow 'tagpoc_dev.hr.employee' has failed more than 2 times.
 ```
 
-After the tag was removed in dev by hand, the pipeline dropped the column. The export shows:
+After the tag was removed in dev by hand, the pipeline dropped the column. The export showed:
 
 ```
 removed: 1
   hr.employee.email: non_sensitive_pii
 ```
 
-The tagging job of the release removes the tag in tst. The column still exists in tst until the
-next pipeline run. In this run of the scenario the check was strict in every job, so it failed:
+The tagging job of the release removed the tag in tst. The column still existed in tst until the next pipeline run. At that time the check was strict in every job, so it failed:
 
 ```
 ALTER MATERIALIZED VIEW tagpoc_tst.hr.employee ALTER COLUMN email UNSET TAGS ('pii_classification')
@@ -246,16 +221,14 @@ no tag: hr.employee.email
 check on tagpoc_tst: FAILED, 1 columns
 ```
 
-The option `--allow-untagged` was added to the tagging job afterwards (see Findings). Step 9 was
-not run again. The option was tested on a tst column without a tag and without an entry in the
-tag file, where the check now passes:
+The option `--allow-untagged` was added to the tagging job afterwards (see Findings). Step 9 was not run again. The option was tested on a tst column without a tag and without an entry in the tag file, where the check now passes:
 
 ```
 waiting for the drop (no tag, no entry in the file): hr.employee.salary
 check on tagpoc_tst: passed
 ```
 
-The next run of the pipeline job in tst drops the column, and the check passes:
+The next run of the pipeline job in tst dropped the column, and the check passed:
 
 ```
 apply on tagpoc_tst: 0 ALTER statements
@@ -272,49 +245,24 @@ check on tagpoc_tst: passed
 
 ## Findings
 
-What behaved differently from the specification or from the Databricks documentation, and the
-results of the points that the specification asked to verify.
+**What we learned**
 
-**Different from the specification**
+- **The check of the release failed when a tag was removed (step 9).** After `apply` removes the tag, the column still exists in tst until the next pipeline run, so a strict `check` reports a column without a tag. The release was red although it did the right thing. The tagging job now runs `check` with `--allow-untagged`, which reports such a column as waiting for the drop and does not fail. The check after a pipeline run stays strict, so a column that reaches tst without a classification still fails one pipeline run later.
+- **The schema contains internal tables of the pipeline.** `information_schema.columns` also lists an event log table and a backing table (`__materialization_...`), both of the type `MANAGED`. The script therefore reads only columns of materialized views. A version for streaming tables or plain tables needs a different filter.
+- **A removed column needs the tag removed first, in every catalog.** The pipeline update fails with `CANNOT_DROP_TAGGED_COLUMN` (step 9). In dev a person removes the tag by hand before the run. In tst the release removes it, so the release must come before the pipeline run. In the test, an update that had failed for this reason was still retrying, and it dropped the column after the tag was removed.
+- **The pipeline job in dev checks the tag file of the last deployment to dev,** not the local file. After an export, deploy to dev again before the job is used as a check.
+- **A failed check is shown as `SystemExit: 1`** in the output of `bundle run`. The lines of the script are in the run output of the task in the workspace.
+- **A deleted pipeline keeps its tables.** After the test, the bundle was renamed, so its pipelines were deleted and created again. The tables stayed in the catalogs with their tags, and the new pipelines failed with "already managed by pipeline ...". The statement `ALTER MATERIALIZED VIEW ... SET TBLPROPERTIES('pipelines.pipelineId' = '<id of the new pipeline>')` moved each table to its new pipeline, and the tags remained.
 
-- **The check of the release failed when a tag was removed (step 9).** After `apply` removes
-  the tag, the column still exists in tst until the next pipeline run, so a strict `check`
-  reports a column without a tag. The release was red although it did the right thing. The
-  tagging job now runs `check` with `--allow-untagged`, which reports such a column as waiting
-  for the drop and does not fail. The check after a pipeline run stays strict, so a column that
-  reaches tst without a classification still fails one pipeline run later.
-- **The schema contains internal tables of the pipeline.** `information_schema.columns` also
-  lists an event log table and a backing table (`__materialization_...`), both of the type
-  `MANAGED`. The script therefore reads only columns of materialized views. A version for
-  streaming tables or plain tables needs a different filter.
-- **A removed column needs the tag removed first, in every catalog.** The pipeline update
-  fails with `CANNOT_DROP_TAGGED_COLUMN` (step 9). In dev a person removes the tag by hand
-  before the run. In tst the release removes it, so the release must come before the pipeline
-  run. In the test, an update that had failed for this reason was still retrying, and it
-  dropped the column after the tag was removed.
-- **The tagging job in dev checks the tag file of the last deployment to dev,** not the local
-  file. After an export, deploy to dev again before the job is used as a check.
-- **A failed check is shown as `SystemExit: 1`** in the output of `bundle run`. The lines of
-  the script are in the run output of the task in the workspace.
+**Confirmed behaviour of Databricks**
 
-**Results of the points to verify**
-
-- `information_schema.column_tags` has the columns `catalog_name`, `schema_name`, `table_name`,
-  `column_name`, `tag_name` and `tag_value`. A new tag was visible within seconds.
-- `ALTER MATERIALIZED VIEW ... ALTER COLUMN ... SET TAGS ('key' = 'value')` and
-  `UNSET TAGS ('key')` work on a materialized view of a pipeline, with a governed tag. A value
-  outside the list is rejected: `UC_TAG_POLICY_VALUE_NOT_ALLOWED ... Allowed values: [non_pii,
-  non_sensitive_pii, sensitive_pii]`.
-- Both catalogs use the same governed tag without extra setup. `CREATE GOVERNED TAG` works as
-  a SQL statement on the SQL warehouse.
-- The tags on the pipeline table remained after a normal pipeline update, after a schema change
-  (a new column) and after a full refresh.
-- The privileges of the two service principals were not verified, because one user ran
-  everything.
+- `information_schema.column_tags` has the columns `catalog_name`, `schema_name`, `table_name`, `column_name`, `tag_name` and `tag_value`. A new tag was visible within seconds.
+- `ALTER MATERIALIZED VIEW ... ALTER COLUMN ... SET TAGS ('key' = 'value')` and `UNSET TAGS ('key')` work on a materialized view of a pipeline, with a governed tag. A value outside the list is rejected: `UC_TAG_POLICY_VALUE_NOT_ALLOWED ... Allowed values: [non_pii, non_sensitive_pii, sensitive_pii]`.
+- Both catalogs use the same governed tag without extra setup. `CREATE GOVERNED TAG` works as a SQL statement on the SQL warehouse.
+- The tags on the pipeline table remained after a normal pipeline update, after a schema change (a new column) and after a full refresh.
+- The privileges of the two service principals were not verified, because one user ran everything.
 
 **Not tested**
 
-- The three GitHub workflows. One known point: a pull request that a workflow opens with the
-  default token of GitHub does not start other workflows, so `check-tags.yml` would not run
-  on it. The export workflow uses the secret `PR_TOKEN` when it is set.
+- The three GitHub workflows. One known point: a pull request that a workflow opens with the default token of GitHub does not start other workflows, so `check-tags.yml` would not run on it. The export workflow uses the secret `PR_TOKEN` when it is set.
 - The cost of the serverless tagging task.

@@ -26,6 +26,7 @@ from pathlib import Path
 
 # The governed tag that this script moves, and its values from the weakest to the strictest.
 # The export uses the order to decide whether a changed tag is stricter or weaker.
+# sql/setup.sql creates the governed tag with the same values.
 TAG = "pii_classification"
 STRICTNESS = ["non_pii", "non_sensitive_pii", "sensitive_pii"]
 
