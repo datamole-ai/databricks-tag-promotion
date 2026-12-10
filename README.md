@@ -46,6 +46,44 @@ Only the tagging task writes tags in tst, and it runs inside Databricks. The Git
 only read tags, so their identity needs no `APPLY TAG` privilege. The review of the pull request
 is the approval step of a data steward. The prototype does not enforce the review.
 
+## The tag file
+
+`tags/column_tags.yml` is the wanted state of the column tags, stored in git. No Databricks
+feature copies tags between catalogs, so this file is the only thing that carries a
+classification from dev to tst. Each line is one column and its tag value. The line has no
+catalog name, so the same file applies to every catalog:
+
+```yaml
+hr.employee.birth_date: non_sensitive_pii
+hr.employee.department: non_sensitive_pii
+hr.employee.salary: non_sensitive_pii
+```
+
+The three commands of the script use the file in different directions:
+
+| Command | Where it runs | What it does with the file |
+|---|---|---|
+| `export` | dev | Writes it. It reads the tags of the dev catalog and overwrites the file. |
+| `apply` | tst | Reads it. It sets or removes tags until the catalog equals the file. |
+| `check` | dev and tst | Compares the catalog with it. In dev this shows that the file is current and that every column has a tag. In tst it finds a tag that was changed by hand. |
+
+Nobody edits the file by hand, because a person classifies in the dev catalog and the export
+overwrites the file. The dev catalog is therefore the source of the file, and the file is the
+source of tst. A tag that is changed in dev has no effect on tst until somebody runs the export
+and the pull request is merged.
+
+The file is in git for three reasons:
+
+- **Review.** A changed classification is a diff of one line per column in a pull request, which
+  the data steward approves.
+- **Release together with the code.** A new column and its tag are in the same merge, so tst
+  does not get one without the other.
+- **History.** The git history of the file shows who changed which classification and when.
+
+The tagging job in tst never reads the dev catalog. It needs only the file, which the bundle
+deploys next to the job. A further catalog, also one in another workspace, could therefore be
+tagged in the same way. The prototype did not test this.
+
 ## Why the tagging is a script and not generated SQL
 
 An alternative design is that the export also writes a SQL file with the `ALTER` statements,
