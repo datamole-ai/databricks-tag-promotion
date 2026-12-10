@@ -62,8 +62,8 @@ The first two come from the Databricks documentation and were not tested here.
   release and every pipeline run would then start the warehouse. The Python task runs its SQL on
   the serverless compute of the job, so no warehouse starts.
 - **A column that does not exist yet would stop the file.** At the release, a new column is not
-  in tst yet (steps 3 and 5). `ALTER ... ALTER COLUMN ... SET TAGS` fails for a missing column,
-  and plain SQL cannot ask first whether the column exists. The script reads the columns of the
+  in tst yet (steps 3 and 5). `ALTER ... ALTER COLUMN ... SET TAGS` fails for a missing column
+  with `COLUMN_NOT_FOUND_IN_TABLE` (tested), and plain SQL cannot ask first whether the column exists. The script reads the columns of the
   catalog, prints such a column as pending and continues.
 - **A removed tag would need a migration.** The tag file describes the wanted state, so it has
   no line for a removed column. The export would have to write an `UNSET TAGS` statement from
