@@ -44,6 +44,8 @@ hr.employee.department: non_sensitive_pii
 hr.employee.salary: non_sensitive_pii
 ```
 
+The script `tags.py` has three commands, and each one uses the tag file in a different way:
+
 | Command | Where it runs | What it does with the file |
 |---|---|---|
 | `export` | dev | Writes it. It reads the tags of the dev catalog and overwrites the file. |
