@@ -1,0 +1,5 @@
+hr.employee.birth_date: non_sensitive_pii
+hr.employee.department: non_pii
+hr.employee.employee_id: non_pii
+hr.employee.full_name: non_sensitive_pii
+hr.employee.salary: sensitive_pii

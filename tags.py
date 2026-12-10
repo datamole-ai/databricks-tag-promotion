@@ -48,10 +48,16 @@ def catalog_tags(catalog):
 
 
 def catalog_columns(catalog):
-    """Returns the names of all columns of the catalog, as "schema.table.column"."""
+    """Returns the columns of all materialized views of the catalog, as "schema.table.column".
+
+    A pipeline also creates internal tables (an event log and a backing table) in the schema.
+    They have the type MANAGED, so the filter on the type leaves them out.
+    """
     rows = run_sql(
-        f"SELECT table_schema, table_name, column_name "
-        f"FROM {catalog}.information_schema.columns WHERE table_schema <> 'information_schema'"
+        f"SELECT c.table_schema, c.table_name, c.column_name "
+        f"FROM {catalog}.information_schema.columns c "
+        f"JOIN {catalog}.information_schema.tables t USING (table_schema, table_name) "
+        f"WHERE t.table_type = 'MATERIALIZED_VIEW'"
     )
     return {".".join(row) for row in rows}
 
