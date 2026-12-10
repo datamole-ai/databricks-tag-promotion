@@ -32,8 +32,15 @@ The tagging task runs at three moments, and it is safe to run it again without a
 | Release (merge to `main`) | Deployment to tst, then the tagging job | A changed classification reaches tst at once. |
 | After every pipeline run | The tagging task, as the second task of the pipeline job | A column that the run created gets its tag. |
 
-A column that is in the tag file and not yet in the catalog is pending, not an error, because
-the release comes before the first pipeline run.
+The release comes before the pipeline run, so at the release the tst table still has the old
+columns. Two differences are therefore expected at the release, and they are not errors:
+
+- A column that is in the tag file and not yet in the catalog is pending. The next pipeline run
+  creates it, and the tagging task after the run sets its tag.
+- A column that has no tag and no entry in the tag file waits for the drop. The release removed
+  its tag, and the next pipeline run drops it. Only the tagging job allows this, with the option
+  `--allow-untagged` of `check`. After a pipeline run the check is strict, so a column without
+  a tag fails there.
 
 Only the tagging task writes tags in tst, and it runs inside Databricks. The GitHub workflows
 only read tags, so their identity needs no `APPLY TAG` privilege. The review of the pull request
@@ -265,14 +272,23 @@ removed: 1
   hr.employee.email: non_sensitive_pii
 ```
 
-The tagging job of the release removes the tag in tst. Its check then fails, because the column
-still exists in tst and has no tag (see Findings):
+The tagging job of the release removes the tag in tst. The column still exists in tst until the
+next pipeline run. In this run of the scenario the check was strict in every job, so it failed:
 
 ```
 ALTER MATERIALIZED VIEW tagpoc_tst.hr.employee ALTER COLUMN email UNSET TAGS ('pii_classification')
 apply on tagpoc_tst: 1 ALTER statements
 no tag: hr.employee.email
 check on tagpoc_tst: FAILED, 1 columns
+```
+
+The option `--allow-untagged` was added to the tagging job afterwards (see Findings). Step 9 was
+not run again. The option was tested on a tst column without a tag and without an entry in the
+tag file, where the check now passes:
+
+```
+waiting for the drop (no tag, no entry in the file): hr.employee.salary
+check on tagpoc_tst: passed
 ```
 
 The next run of the pipeline job in tst drops the column, and the check passes:
@@ -297,12 +313,12 @@ results of the points that the specification asked to verify.
 
 **Different from the specification**
 
-- **The check of the release fails when a tag is removed (step 9).** After `apply` removes the
-  tag, the column still exists in tst until the next pipeline run, so `check` reports it as a
-  column without a tag. The release is red although it did the right thing. The check cannot
-  distinguish this column from a new column that nobody classified. A possible rule: in a
-  catalog where `apply` runs, a column without a tag and without an entry in the file is
-  reported as "waiting for the drop" and does not fail.
+- **The check of the release failed when a tag was removed (step 9).** After `apply` removes
+  the tag, the column still exists in tst until the next pipeline run, so a strict `check`
+  reports a column without a tag. The release was red although it did the right thing. The
+  tagging job now runs `check` with `--allow-untagged`, which reports such a column as waiting
+  for the drop and does not fail. The check after a pipeline run stays strict, so a column that
+  reaches tst without a classification still fails one pipeline run later.
 - **The schema contains internal tables of the pipeline.** `information_schema.columns` also
   lists an event log table and a backing table (`__materialization_...`), both of the type
   `MANAGED`. The script therefore reads only columns of materialized views. A version for

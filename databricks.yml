@@ -39,7 +39,7 @@ resources:
           depends_on:
             - task_key: run_pipeline
           environment_key: default # serverless compute, no SQL warehouse starts
-          spark_python_task: &tagging
+          spark_python_task:
             python_file: tags.py
             parameters:
               - ${var.tag_commands}
@@ -49,14 +49,23 @@ resources:
               - ${workspace.file_path}/tags/column_tags.yml
 
     # The tagging job: the same tagging task alone. The release starts it, so a changed
-    # classification reaches the catalog without a pipeline run.
+    # classification reaches the catalog without a pipeline run. Its check allows a column
+    # without a tag and without an entry in the tag file, because the next pipeline run drops it.
     tagging_job:
       name: tagpoc_tagging_${bundle.target}
       environments: *environments
       tasks:
         - task_key: tag_columns
           environment_key: default
-          spark_python_task: *tagging
+          spark_python_task:
+            python_file: tags.py
+            parameters:
+              - ${var.tag_commands}
+              - --catalog
+              - ${var.catalog}
+              - --file
+              - ${workspace.file_path}/tags/column_tags.yml
+              - --allow-untagged
 
 # The targets differ only in the catalog. In dev a person sets the tags by hand, so the
 # tagging task only checks them.

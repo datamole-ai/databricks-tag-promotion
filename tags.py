@@ -4,7 +4,11 @@ export  writes the tags of a catalog to the tag file and prints what changed
 apply   sets the tags of the tag file in a catalog
 check   fails when a catalog and the tag file differ, or a column has no tag
 
-Usage: python tags.py <command>[,<command>] --catalog <catalog> [--file <tag file>]
+With --allow-untagged, check does not fail for a column that has no tag and no entry in the
+tag file. The tagging job of a release uses it, because such a column waits for the next
+pipeline run, which drops it. After a pipeline run the check is strict.
+
+Usage: python tags.py <command>[,<command>] --catalog <catalog> [--file <tag file>] [--allow-untagged]
 """
 import argparse
 import os
@@ -72,7 +76,7 @@ def read_file(path):
     return tags
 
 
-def export(catalog, path):
+def export(catalog, path, **_):
     old, new = read_file(path), catalog_tags(catalog)
     path.write_text("".join(f"{column}: {new[column]}\n" for column in sorted(new)))
 
@@ -107,7 +111,7 @@ def compare(catalog, path):
     }
 
 
-def apply(catalog, path):
+def apply(catalog, path, **_):
     diff = compare(catalog, path)
 
     def alter(column, clause):
@@ -125,7 +129,7 @@ def apply(catalog, path):
     print(f"apply on {catalog}: {len(diff['set']) + len(diff['unset'])} ALTER statements")
 
 
-def check(catalog, path):
+def check(catalog, path, allow_untagged=False):
     diff = compare(catalog, path)
     for column in diff["pending"]:
         print(f"pending (not in {catalog} yet): {column}")
@@ -134,8 +138,8 @@ def check(catalog, path):
     for column in diff["unset"]:
         print(f"differs: {column}: {catalog} has {diff['actual'][column]}, the file has no entry")
     for column in diff["untagged"]:
-        print(f"no tag: {column}")
-    failures = len(diff["set"]) + len(diff["unset"]) + len(diff["untagged"])
+        print(f"{'waiting for the drop (no tag, no entry in the file)' if allow_untagged else 'no tag'}: {column}")
+    failures = len(diff["set"]) + len(diff["unset"]) + (0 if allow_untagged else len(diff["untagged"]))
     print(f"check on {catalog}: {'FAILED, ' + str(failures) + ' columns' if failures else 'passed'}")
     return failures == 0
 
@@ -145,9 +149,12 @@ if __name__ == "__main__":
     parser.add_argument("commands", help="export, apply or check; several are separated by a comma")
     parser.add_argument("--catalog", required=True)
     parser.add_argument("--file", type=Path, default=Path("tags/column_tags.yml"))
+    parser.add_argument("--allow-untagged", action="store_true", help="see above; only for check")
     args = parser.parse_args()
     ok = True
     for command in args.commands.split(","):
-        ok = {"export": export, "apply": apply, "check": check}[command](args.catalog, args.file) is not False
+        ok = {"export": export, "apply": apply, "check": check}[command](
+            args.catalog, args.file, allow_untagged=args.allow_untagged
+        ) is not False
     if not ok:
         sys.exit(1)
