@@ -30,6 +30,8 @@ flowchart LR
 
 Only the tagging task writes tags in tst. The GitHub workflows only read tags. The review of the pull request is the approval step, and the prototype does not enforce it.
 
+The three GitHub workflows are ready in `.github/workflows`. They have not run yet, because the repository has no Databricks secrets. The test ran their commands locally.
+
 ## The tag file
 
 `tags/column_tags.yml` is the wanted state of the column tags. It is the only thing that carries a classification from dev to tst. Each line is one column and its tag value. The line has no catalog name, so the same file applies to every catalog:
