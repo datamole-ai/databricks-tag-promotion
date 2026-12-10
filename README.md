@@ -70,59 +70,6 @@ The file is in git for three reasons:
 | `.github/workflows/release.yml` | Push to `main`: deploys to tst and starts the tagging job |
 | `REPORT.md` | The test of the prototype: parameters, results and findings |
 
-## Try it
-
-You need a workspace with Unity Catalog, serverless pipelines, serverless jobs and a SQL warehouse. You also need the Databricks CLI with a login, the right to create catalogs and governed tags, and Python with the package `databricks-sdk`. The steps below need no GitHub: they run the same commands as the workflows.
-
-1. Run `sql/setup.sql` once in the SQL editor.
-
-2. Create the dev table. The check at the end of the job fails, because no column has a tag yet.
-
-   ```bash
-   databricks bundle deploy -t dev
-   databricks bundle run -t dev pipeline_job
-   ```
-
-3. Set a tag on every dev column in the SQL editor. The columns are `employee_id`, `full_name`, `birth_date`, `department` and `salary`.
-
-   ```sql
-   ALTER MATERIALIZED VIEW tagpoc_dev.hr.employee ALTER COLUMN salary
-     SET TAGS ('pii_classification' = 'sensitive_pii');
-   ```
-
-4. Export the dev tags to the tag file and check them. This is what the workflows `export-tags.yml` and `check-tags.yml` do.
-
-   ```bash
-   export DATABRICKS_WAREHOUSE_ID=<id of the SQL warehouse>
-   python tags.py export --catalog tagpoc_dev
-   python tags.py check --catalog tagpoc_dev
-   ```
-
-5. Release to tst. This is what the workflow `release.yml` does after a merge. The tagging job prints every column as pending, because the tst table does not exist yet.
-
-   ```bash
-   databricks bundle deploy -t tst
-   databricks bundle run -t tst tagging_job
-   ```
-
-6. Run the pipeline job in tst. It creates the table, and its tagging task sets the tags.
-
-   ```bash
-   databricks bundle run -t tst pipeline_job
-   python tags.py check --catalog tagpoc_tst
-   ```
-
-The printed lines of the tagging task are in the run output of the job in the workspace, not in the output of the CLI. [REPORT.md](REPORT.md) shows the output of every step.
-
-### With GitHub
-
-The workflows have not run yet, so this part is not tested. They need:
-
-- **Secrets:** `DATABRICKS_HOST`, `DATABRICKS_CLIENT_ID`, `DATABRICKS_CLIENT_SECRET` and `DATABRICKS_WAREHOUSE_ID`, for a service principal.
-- **Privileges of this service principal:** it deploys the bundle, starts the jobs and reads the tags. It needs `USE CATALOG`, `USE SCHEMA` and `SELECT` on both catalogs, and the right to use the SQL warehouse.
-- **A second identity for the jobs,** if the service principal of GitHub should have no `APPLY TAG` privilege. The bundle does not set this yet. Without a `run_as` setting, the jobs run as the identity that deployed them, which then needs `APPLY TAG` on both catalogs and `ASSIGN` on the governed tag.
-- **Pull requests from a workflow:** the repository setting that allows GitHub Actions to create pull requests. A pull request that a workflow opens with the default token does not start `check-tags.yml`. Set the secret `PR_TOKEN` (a personal access token or an app token) to start it.
-
 ## Design notes
 
 ### The script runs at three moments

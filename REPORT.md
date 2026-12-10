@@ -265,4 +265,5 @@ check on tagpoc_tst: passed
 **Not tested**
 
 - The three GitHub workflows. One known point: a pull request that a workflow opens with the default token of GitHub does not start other workflows, so `check-tags.yml` would not run on it. The export workflow uses the secret `PR_TOKEN` when it is set.
+- The separation of the two identities. The bundle sets no `run_as`, so the jobs run as the identity that deployed them. With GitHub, the service principal of the workflows would therefore also need the `APPLY TAG` privilege, until the bundle names a second identity for the jobs.
 - The cost of the serverless tagging task.
